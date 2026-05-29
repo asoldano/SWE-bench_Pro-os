@@ -394,7 +394,7 @@ def eval_with_docker(patch, sample, output_dir, dockerhub_username, scripts_dir,
                 return None
 
         abs_workspace_dir = os.path.abspath(workspace_dir)
-        volumes = {abs_workspace_dir: {"bind": "/workspace", "mode": "rw"}}
+        volumes = {abs_workspace_dir: {"bind": "/workspace", "mode": "rw,Z"}}
         run_kwargs = {
             "volumes": volumes,
             "detach": True,
@@ -417,6 +417,22 @@ def eval_with_docker(patch, sample, output_dir, dockerhub_username, scripts_dir,
         status_code = result.get("StatusCode", 1) if isinstance(result, dict) else 1
         if status_code != 0:
             print(f"Entryscript failed for {uid} with return code: {status_code}")
+            try:
+                container_log_bytes = container.logs(stdout=True, stderr=True)
+                container_log = container_log_bytes.decode("utf-8", errors="replace")
+            except Exception as log_err:
+                container_log = f"Failed to read Docker container logs for {uid}: {repr(log_err)}"
+
+            container_log_path = os.path.join(output_dir, uid, f"{prefix}_container.log")
+            try:
+                with open(container_log_path, "w") as f:
+                    f.write(container_log if container_log is not None else "")
+            except Exception as write_err:
+                print(f"Failed to write Docker container log for {uid}: {repr(write_err)}")
+
+            if container_log:
+                print(f"Container logs for {uid} written to {container_log_path}")
+                print(container_log[:4000])
         # Collect outputs and logs, and save entryscript for reference
         output = collect_outputs_local(workspace_dir, output_dir, uid, prefix)
         if output is None:
