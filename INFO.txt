@@ -1,0 +1,117 @@
+1. convert_mini_preds_to_pro.py
+
+Serve a convertire l’output di mini-swe-agent:
+
+runs/.../preds.json
+
+nel formato patch JSON atteso da:
+
+swe_bench_pro_eval.py
+
+Uso:
+
+python convert_mini_preds_to_pro.py \
+  runs/qwen_local_pro_1_text_debug/preds.json \
+  qwen_local_pro_1_patches.json \
+  qwen_local
+
+
+
+2. local_qwen_textbased_debug.yaml
+
+Questa è la config funzionante per mini-swe-agent con modello localei Qwen 3.6 35b a3b OpenAI-compatible, endpoint LM Studio/llama.cpp, text-based tool parsing, repo in /app, e fix dell’entrypoint.
+
+Note importanti riguardo il contenuto del file:
+
+cwd: "/app"
+
+perché le immagini SWE-bench Pro hanno il repo lì, non in /testbed.
+
+run_args:
+  - "--entrypoint"
+  - ""
+
+perché altrimenti Docker lancia una cosa tipo:
+
+/bin/bash sleep 3h
+
+e il container muore con exit 126.
+
+action_regex: "```(?:mswea_bash_command|bash)\\s*\\n(.*?)\\n```"
+
+perché Qwen a volte usa blocchi bash invece di mswea_bash_command.
+
+
+
+3. Patch a mini-swe-agent per immagini SWE-bench Pro
+
+Avevamo patchato il resolver immagine di mini-swe-agent perché SWE-bench Pro usa dockerhub_tag.
+
+Script one-shot usato:
+
+python - <<'PY'
+import inspect
+from pathlib import Path
+import minisweagent.run.benchmarks.swebench as sb
+
+p = Path(inspect.getsourcefile(sb))
+s = p.read_text()
+needle = '    image_name = instance.get("image_name", None) or instance.get("docker_image", None)\n'
+insert = '''    image_name = instance.get("image_name", None) or instance.get("docker_image", None)
+    if image_name is None and instance.get("dockerhub_tag"):
+        image_name = f"docker.io/jefzda/sweap-images:{instance['dockerhub_tag']}"
+'''
+
+if "dockerhub_tag" in s and "jefzda/sweap-images" in s:
+    print("mini-swe-agent SWE-bench Pro image patch already present:")
+    print(p)
+elif needle not in s:
+    raise SystemExit(f"Pattern not found in {p}")
+else:
+    s = s.replace(needle, insert)
+    p.write_text(s)
+    print("Patched mini-swe-agent image resolver:")
+    print(p)
+PY
+
+Questa patch non sta nel tuo repo, ma nella .venv. E' da eseguire una tantum nel caso si faccia un
+nuovo pip install.
+
+
+
+5. scripts/make_eval_csv_from_preds.py
+
+Questo lo abbiamo lanciato al volo per creare il CSV con solo le istanze presenti in preds.json.
+
+Uso:
+
+python scripts/make_eval_csv_from_preds.py \
+  runs/qwen_local_pro_1_text_debug/preds.json \
+  swe_bench_pro_public.csv \
+  swe_bench_pro_public_qwen_1.csv
+
+
+
+7. scripts/print_gold_patch.py
+
+Utile per confrontare la patch del modello con la gold patch.
+
+Uso:
+
+python scripts/print_gold_patch.py \
+  gold_patches.json \
+  instance_NodeBB__NodeBB-04998908ba6721d64eba79ae3b65a351dcfbc5b5-vnan
+
+
+
+8. scripts/inspect_swebench_pro_image.sh
+
+Questo è stato fondamentale per capire che il repo era in /app, non in /testbed.
+
+Uso:
+
+bash scripts/inspect_swebench_pro_image.sh \
+  docker.io/jefzda/sweap-images:nodebb.nodebb-NodeBB__NodeBB-04998908ba6721d64eba79ae3b65a351dcfbc5b5
+
+
+

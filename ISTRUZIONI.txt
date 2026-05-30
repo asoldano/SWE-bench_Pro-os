@@ -1,0 +1,66 @@
+Run mini-swe-agent su 1 caso
+----------------------------
+
+rm -rf runs/qwen_local_pro_1_text_debug
+
+MSWEA_COST_TRACKING=ignore_errors mini-extra swebench \
+  --subset ScaleAI/SWE-bench_Pro \
+  --split test \
+  --slice 0:1 \
+  --output runs/qwen_local_pro_1_text_debug \
+  --workers 1 \
+  -c swebench_backticks.yaml \
+  -c local_qwen_textbased_debug.yaml
+
+
+Conversione patch pred generata in json
+---------------------------------------
+
+python convert_mini_preds_to_pro.py \
+  runs/qwen_local_pro_1_text_debug/preds.json \
+  qwen_local_pro_1_patches.json \
+  qwen_local
+
+
+Creazione CSV di valutazione (per dire all'evaluator quali casi verificare)
+---------------------------------------------------------------------------
+
+python scripts/make_eval_csv_from_preds.py \
+  runs/qwen_local_pro_1_text_debug/preds.json \
+  swe_bench_pro_public.csv \
+  swe_bench_pro_public_qwen_1.csv
+
+
+Valutazione patch
+-----------------
+
+rm -rf eval_qwen_local_1
+
+python swe_bench_pro_eval.py \
+  --raw_sample_path=swe_bench_pro_public_qwen_1.csv \
+  --patch_path=qwen_local_pro_1_patches.json \
+  --output_dir=eval_qwen_local_1 \
+  --scripts_dir=run_scripts \
+  --dockerhub_username=jefzda \
+  --use_local_docker \
+  --num_workers=1
+
+
+Lettura risultato
+-----------------
+
+cat eval_qwen_local_1/eval_results.json | jq .
+
+Log:
+
+find eval_qwen_local_1 -type f \
+  \( -name '*stdout.log' -o -name '*stderr.log' -o -name '*container.log' \) \
+  -print -exec sed -n '1,220p' {} \;
+
+Patch generata:
+
+python - <<'PY'
+import json
+p = json.load(open("qwen_local_pro_1_patches.json"))[0]["patch"]
+print(p)
+PY

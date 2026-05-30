@@ -1,0 +1,25 @@
+model:
+  model_class: litellm_textbased
+  model_name: "openai/qwen3.6-35b-a3b"
+  cost_tracking: "ignore_errors"
+  action_regex: "```(?:mswea_bash_command|bash)\\s*\\n(.*?)\\n```"
+  model_kwargs:
+    custom_llm_provider: "openai"
+    api_base: "http://127.0.0.1:1234/v1"
+    api_key: "dummy"
+    temperature: 0.0
+    max_tokens: 8192
+    drop_params: true
+
+agent:
+  step_limit: 150
+  cost_limit: 0
+
+environment:
+  cwd: "/app"
+  timeout: 120
+  pull_timeout: 600
+  container_timeout: "3h"
+  run_args:
+    - "--entrypoint"
+    - ""
